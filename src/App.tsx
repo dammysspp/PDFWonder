@@ -9,7 +9,9 @@ import {
   Info,
   Loader2,
   Sun,
-  Moon
+  Moon,
+  AlertCircle,
+  X
 } from 'lucide-react';
 
 import type { PDFPageItem, LoadedFile, PageAnnotation, PageScaleMode } from './types';
@@ -17,8 +19,10 @@ import { renderPdfPageToDataUrl, getPdfPageCount, renderImageFileToDataUrl } fro
 import { generateExportPdf, downloadPdf } from './utils/pdfExporter';
 import { FileDropzone } from './components/FileDropzone';
 import { PageCard } from './components/PageCard';
+import { PageListItem } from './components/PageListItem';
 import { Toolbar } from './components/Toolbar';
 import { PageEditorModal } from './components/PageEditorModal';
+import { MoveToModal } from './components/MoveToModal';
 
 export function App() {
   const [pages, setPages] = useState<PDFPageItem[]>([]);
@@ -26,16 +30,23 @@ export function App() {
   const [selectedPageIndices, setSelectedPageIndices] = useState<Set<number>>(new Set());
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
   const [loadingStatus, setLoadingStatus] = useState<string>('');
+  const [errorMessage, setErrorMessage] = useState<string>('');
 
-  // Default mode is LIGHT mode as requested
+  // Default mode is LIGHT mode
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('theme');
       if (saved === 'dark' || saved === 'light') return saved;
-      return 'light'; // Default is light mode
+      return 'light';
     }
     return 'light';
   });
+
+  // View Mode: 'grid' (cards) vs 'list' (compact row list with quick-jump controls)
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+
+  // Move To Modal state (for jumping a page e.g. from page 96 to 22 without scrolling!)
+  const [movingPageIndex, setMovingPageIndex] = useState<number | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -63,20 +74,29 @@ export function App() {
   const [exportProgress, setExportProgress] = useState({ percent: 0, text: '' });
   const [scaleMode, setScaleMode] = useState<PageScaleMode>('fit_a4');
 
-  // Handle incoming PDF or image files
+  // Handle incoming PDF or image files with proper validation & error messages
   const handleFilesAdded = async (files: File[]) => {
     setIsLoadingFiles(true);
+    setErrorMessage('');
     const newPages: PDFPageItem[] = [];
     const newFilesMap = new Map(filesMap);
+    const unhandledFiles: string[] = [];
 
     for (let fIdx = 0; fIdx < files.length; fIdx++) {
       const file = files[fIdx];
       const fileId = 'file_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      const isImage = file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name);
+
+      if (!isPdf && !isImage) {
+        unhandledFiles.push(file.name);
+        continue;
+      }
 
       setLoadingStatus(`Reading ${file.name} (${fIdx + 1}/${files.length})...`);
 
       try {
-        if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+        if (isPdf) {
           const arrayBuffer = await file.arrayBuffer();
           const pdfBytes = new Uint8Array(arrayBuffer);
           const pageCount = await getPdfPageCount(pdfBytes);
@@ -107,7 +127,7 @@ export function App() {
               annotations: [],
             });
           }
-        } else if (file.type.startsWith('image/')) {
+        } else if (isImage) {
           setLoadingStatus(`Processing image ${file.name}...`);
           const { dataUrl, width, height } = await renderImageFileToDataUrl(file);
 
@@ -115,7 +135,7 @@ export function App() {
             id: fileId,
             name: file.name,
             size: file.size,
-            type: file.type,
+            type: file.type || 'image/jpeg',
             pageCount: 1,
             imageBlob: file,
           });
@@ -135,8 +155,14 @@ export function App() {
         }
       } catch (err) {
         console.error('Error processing file:', file.name, err);
-        alert(`Could not process "${file.name}". Please ensure it is a valid PDF or image.`);
+        unhandledFiles.push(file.name);
       }
+    }
+
+    if (unhandledFiles.length > 0) {
+      setErrorMessage(
+        `Could not import ${unhandledFiles.length} file(s): ${unhandledFiles.join(', ')}. Please upload valid PDF documents or PNG/JPG/WebP images.`
+      );
     }
 
     setFilesMap(newFilesMap);
@@ -246,6 +272,23 @@ export function App() {
     setSelectedPageIndices(new Set());
   };
 
+  // Reorder a page to an exact target position (e.g. from position 96 to position 22)
+  const handleMovePageToIndex = (fromIndex: number, targetIndex: number) => {
+    if (fromIndex === targetIndex || fromIndex < 0 || targetIndex < 0 || targetIndex >= pages.length) {
+      return;
+    }
+
+    setPages((prev) => {
+      const updated = [...prev];
+      const [movedPage] = updated.splice(fromIndex, 1);
+      updated.splice(targetIndex, 0, movedPage);
+      return updated;
+    });
+
+    // Keep selection updated on the moved page
+    setSelectedPageIndices(new Set([targetIndex]));
+  };
+
   const handleDragStart = (e: React.DragEvent, index: number) => {
     setDraggedPageIndex(index);
     e.dataTransfer.effectAllowed = 'move';
@@ -271,13 +314,7 @@ export function App() {
       return;
     }
 
-    setPages((prev) => {
-      const updated = [...prev];
-      const [movedPage] = updated.splice(draggedPageIndex, 1);
-      updated.splice(targetIndex, 0, movedPage);
-      return updated;
-    });
-
+    handleMovePageToIndex(draggedPageIndex, targetIndex);
     setDraggedPageIndex(null);
     setDragOverIndex(null);
   };
@@ -347,40 +384,41 @@ export function App() {
   const editingPageIndex = editingPage ? pages.findIndex((p) => p.id === editingPage.id) : -1;
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] dark:bg-[#080c14] text-black dark:text-white flex flex-col font-sans transition-colors duration-150">
+    <div className="min-h-screen bg-[#f8fafc] dark:bg-[#080c14] text-black dark:text-white flex flex-col font-sans transition-colors duration-150 overflow-x-hidden">
       {/* Top Banner / Announcement */}
-      <div className="bg-black text-white dark:bg-blue-600 dark:text-white py-1 px-4 text-center text-[11px] font-black tracking-widest uppercase border-b-2 border-black dark:border-white">
-        PDFWONDER • POWERED BY SAMSCO COMMUNICATIONS • 100% PRIVATE CLIENT-SIDE ENGINE
+      <div className="bg-black text-white dark:bg-blue-600 dark:text-white py-1 px-3 text-center text-[10px] sm:text-[11px] font-black tracking-widest uppercase border-b-2 border-black dark:border-white">
+        PDFWONDER • BY SAMSCO COMMUNICATIONS • 100% PRIVATE CLIENT-SIDE
       </div>
 
       {/* Main Header */}
       <header className="border-b-3 border-black dark:border-white bg-white dark:bg-black sticky top-0 z-40 transition-colors">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between">
-          <div className="flex items-center space-x-3.5">
-            <div className="w-11 h-11 bg-blue-600 text-white neo-border-3 neo-shadow flex items-center justify-center">
-              <FileText className="w-6 h-6 stroke-[2.5]" />
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-2">
+          <div className="flex items-center space-x-2.5 sm:space-x-3.5 min-w-0">
+            <div className="w-9 h-9 sm:w-11 sm:h-11 bg-blue-600 text-white neo-border-3 neo-shadow flex items-center justify-center shrink-0">
+              <FileText className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.5]" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xl sm:text-2xl font-black tracking-tight text-black dark:text-white uppercase">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <h1 className="text-lg sm:text-2xl font-black tracking-tight text-black dark:text-white uppercase truncate">
                   PDFWonder
-                </span>
-                <span className="text-[10px] font-black uppercase px-2 py-0.5 bg-blue-600 text-white neo-border">
+                </h1>
+                <span className="text-[9px] sm:text-[10px] font-black uppercase px-1.5 sm:px-2 py-0.5 bg-blue-600 text-white neo-border shrink-0">
                   PRO
                 </span>
               </div>
-              <p className="text-xs font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wider">
+              <p className="text-[10px] sm:text-xs font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wider truncate">
                 By Samsco Communications
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
             {/* Theme Toggle Button */}
             <button
               onClick={toggleTheme}
-              className="p-2 neo-border-3 neo-btn bg-white dark:bg-slate-900 text-black dark:text-white font-black"
+              className="p-1.5 sm:p-2 neo-border-3 neo-btn bg-white dark:bg-slate-900 text-black dark:text-white font-black"
               title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             >
               {theme === 'dark' ? (
                 <Sun className="w-4 h-4 text-blue-400 stroke-[2.5]" />
@@ -389,7 +427,7 @@ export function App() {
               )}
             </button>
 
-            <div className="hidden md:flex items-center gap-1.5 text-xs font-black uppercase bg-blue-100 dark:bg-blue-950 px-3 py-1.5 neo-border">
+            <div className="hidden lg:flex items-center gap-1.5 text-xs font-black uppercase bg-blue-100 dark:bg-blue-950 px-3 py-1.5 neo-border">
               <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 stroke-[2.5]" />
               <span>Private & Client-Side</span>
             </div>
@@ -401,20 +439,37 @@ export function App() {
         </div>
       </header>
 
+      {/* Error alert toast if invalid files uploaded */}
+      {errorMessage && (
+        <div className="bg-red-500 text-white neo-border-3 border-t-0 p-3 flex items-center justify-between gap-3 text-xs sm:text-sm font-bold animate-in fade-in">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-5 h-5 shrink-0 stroke-[2.5]" />
+            <span>{errorMessage}</span>
+          </div>
+          <button
+            onClick={() => setErrorMessage('')}
+            className="p-1 hover:bg-red-600 neo-border bg-white text-black shrink-0"
+            aria-label="Dismiss error notification"
+          >
+            <X className="w-4 h-4 stroke-[2.5]" />
+          </button>
+        </div>
+      )}
+
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col">
         {pages.length === 0 ? (
           /* Empty State / Neobrutalist Hero Section */
-          <div className="flex-1 flex flex-col items-center justify-center px-4 py-12 md:py-20 max-w-5xl mx-auto w-full">
-            <div className="text-center space-y-4 mb-10">
+          <div className="flex-1 flex flex-col items-center justify-center px-4 py-8 sm:py-12 md:py-16 max-w-5xl mx-auto w-full">
+            <div className="text-center space-y-3 sm:space-y-4 mb-8 sm:mb-10">
               <div className="inline-flex items-center gap-2 px-3 py-1 neo-border bg-white dark:bg-black text-xs font-black uppercase neo-shadow-sm">
                 <Sparkles className="w-4 h-4 text-blue-600 fill-current" />
                 <span>PDFWonder (By Samsco Communications)</span>
               </div>
-              <h1 className="text-4xl sm:text-6xl font-black tracking-tight text-black dark:text-white max-w-3xl leading-[1.1] uppercase">
-                The Ultimate <span className="text-blue-600 underline decoration-4 underline-offset-6">Client-Side</span> PDF Studio
-              </h1>
-              <p className="text-base sm:text-lg font-bold text-slate-700 dark:text-slate-300 max-w-2xl mx-auto leading-relaxed">
+              <h2 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-black dark:text-white max-w-3xl leading-[1.1] uppercase mx-auto">
+                The Ultimate <span className="text-blue-600 underline decoration-4 underline-offset-6 whitespace-nowrap">Client-Side</span> PDF Studio
+              </h2>
+              <p className="text-sm sm:text-base font-bold text-slate-700 dark:text-slate-300 max-w-2xl mx-auto leading-relaxed">
                 Merge PDFs with images, rearrange pages seamlessly, rotate, crop, draw, and auto-scale before exporting—zero server uploads.
               </p>
             </div>
@@ -423,40 +478,40 @@ export function App() {
             <FileDropzone onFilesAdded={handleFilesAdded} isLoading={isLoadingFiles} />
 
             {/* Feature Highlights Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-16 w-full">
-              <div className="p-6 bg-white dark:bg-black neo-border-3 neo-shadow flex flex-col gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6 mt-12 sm:mt-16 w-full">
+              <div className="p-5 sm:p-6 bg-white dark:bg-black neo-border-3 neo-shadow flex flex-col gap-2.5">
                 <div className="w-10 h-10 neo-border bg-blue-600 text-white flex items-center justify-center font-bold">
                   <Layers className="w-5 h-5 stroke-[2.5]" />
                 </div>
                 <h3 className="font-black text-black dark:text-white text-base uppercase">Merge PDFs & Images</h3>
                 <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 leading-relaxed">
-                  Mix multiple PDF files with JPG, PNG, and WebP images. Each sheet is isolated into its own moveable card.
+                  Mix multiple PDF documents with JPG, PNG, and WebP images. Each sheet is isolated into its own moveable card or row.
                 </p>
               </div>
 
-              <div className="p-6 bg-white dark:bg-black neo-border-3 neo-shadow flex flex-col gap-3">
+              <div className="p-5 sm:p-6 bg-white dark:bg-black neo-border-3 neo-shadow flex flex-col gap-2.5">
                 <div className="w-10 h-10 neo-border bg-white dark:bg-slate-900 text-blue-600 flex items-center justify-center font-bold">
                   <Zap className="w-5 h-5 stroke-[2.5]" />
                 </div>
-                <h3 className="font-black text-black dark:text-white text-base uppercase">Rotate & Rearrange</h3>
+                <h3 className="font-black text-black dark:text-white text-base uppercase">Grid & List Reordering</h3>
                 <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 leading-relaxed">
-                  Flip pages 90° clockwise or counter-clockwise. Drag and drop cards to change the final order seamlessly.
+                  Switch between Grid Cards and Compact List view. Use one-click <strong>"Move To"</strong> to jump page 96 to page 22 instantly!
                 </p>
               </div>
 
-              <div className="p-6 bg-white dark:bg-black neo-border-3 neo-shadow flex flex-col gap-3">
+              <div className="p-5 sm:p-6 bg-white dark:bg-black neo-border-3 neo-shadow flex flex-col gap-2.5">
                 <div className="w-10 h-10 neo-border bg-black text-white dark:bg-white dark:text-black flex items-center justify-center font-bold">
                   <Sparkles className="w-5 h-5 stroke-[2.5]" />
                 </div>
                 <h3 className="font-black text-black dark:text-white text-base uppercase">Crop, Draw & Annotate</h3>
                 <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 leading-relaxed">
-                  Crop any image snippet, highlight paragraphs, sketch freehand, or stamp text blocks directly on any page.
+                  Crop image sections, highlight key text, sketch freehand notes, or stamp text blocks directly onto any page.
                 </p>
               </div>
             </div>
           </div>
         ) : (
-          /* Active Workspace: Toolbar + Page Grid */
+          /* Active Workspace: Toolbar + Page View (Grid or List) */
           <div className="flex-1 flex flex-col">
             <Toolbar
               totalPages={pages.length}
@@ -464,6 +519,8 @@ export function App() {
               allSelected={selectedPageIndices.size === pages.length && pages.length > 0}
               scaleMode={scaleMode}
               onScaleModeChange={setScaleMode}
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
               isExporting={isExporting}
               exportProgress={exportProgress}
               onSelectAll={handleSelectAll}
@@ -475,40 +532,73 @@ export function App() {
               onExport={handleExport}
             />
 
-            {/* Instruction Banner */}
-            <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-4 pb-2 flex items-center justify-between text-xs font-bold text-black dark:text-white">
+            {/* Instruction Banner with Quick Tips */}
+            <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 pt-3 pb-1 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-black dark:text-white">
               <div className="flex items-center gap-2 bg-blue-100 dark:bg-blue-950 px-3 py-1.5 neo-border">
-                <Info className="w-4 h-4 text-blue-600 dark:text-blue-400 stroke-[2.5]" />
-                <span>Drag cards to reorder. Hover over a page and click <strong>"Annotate / Crop"</strong> to edit.</span>
+                <Info className="w-4 h-4 text-blue-600 dark:text-blue-400 stroke-[2.5] shrink-0" />
+                <span>
+                  Tip: Drag to reorder, click <strong>"Move To..."</strong> to jump across 100+ pages, or click any thumbnail to <strong>Edit / Crop</strong>.
+                </span>
               </div>
-              <span className="hidden sm:inline font-black uppercase text-blue-700 dark:text-blue-400">
+              <span className="font-black uppercase text-blue-700 dark:text-blue-400">
                 {pages.length} PAGE{pages.length !== 1 ? 'S' : ''} READY
               </span>
             </div>
 
-            {/* Page Grid */}
-            <div className="flex-1 max-w-7xl mx-auto w-full p-4 sm:p-6">
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5">
-                {pages.map((page, index) => (
-                  <PageCard
-                    key={page.id}
-                    page={page}
-                    index={index}
-                    isSelected={selectedPageIndices.has(index)}
-                    onSelect={handleSelectPage}
-                    onRotate={handleRotatePage}
-                    onDelete={handleDeletePage}
-                    onDuplicate={handleDuplicatePage}
-                    onEdit={(p) => setEditingPage(p)}
-                    onDragStart={handleDragStart}
-                    onDragOver={handleDragOver}
-                    onDragEnd={handleDragEnd}
-                    onDrop={handleDrop}
-                    isDragging={draggedPageIndex === index}
-                    isDragOver={dragOverIndex === index}
-                  />
-                ))}
-              </div>
+            {/* Pages Layout Container: Grid Mode vs List Mode */}
+            <div className="flex-1 max-w-7xl mx-auto w-full p-3 sm:p-6">
+              {viewMode === 'grid' ? (
+                /* GRID VIEW */
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-5">
+                  {pages.map((page, index) => (
+                    <PageCard
+                      key={page.id}
+                      page={page}
+                      index={index}
+                      totalPages={pages.length}
+                      isSelected={selectedPageIndices.has(index)}
+                      onSelect={handleSelectPage}
+                      onRotate={handleRotatePage}
+                      onDelete={handleDeletePage}
+                      onDuplicate={handleDuplicatePage}
+                      onEdit={(p) => setEditingPage(p)}
+                      onMoveTo={(fromIdx) => setMovingPageIndex(fromIdx)}
+                      onDragStart={handleDragStart}
+                      onDragOver={handleDragOver}
+                      onDragEnd={handleDragEnd}
+                      onDrop={handleDrop}
+                      isDragging={draggedPageIndex === index}
+                      isDragOver={dragOverIndex === index}
+                    />
+                  ))}
+                </div>
+              ) : (
+                /* LIST VIEW (Optimized for large 50-100+ page documents) */
+                <div className="space-y-2.5">
+                  {pages.map((page, index) => (
+                    <PageListItem
+                      key={page.id}
+                      page={page}
+                      index={index}
+                      totalPages={pages.length}
+                      isSelected={selectedPageIndices.has(index)}
+                      onSelect={handleSelectPage}
+                      onRotate={handleRotatePage}
+                      onDelete={handleDeletePage}
+                      onDuplicate={handleDuplicatePage}
+                      onEdit={(p) => setEditingPage(p)}
+                      onMoveTo={(fromIdx) => setMovingPageIndex(fromIdx)}
+                      onMoveQuick={handleMovePageToIndex}
+                      onDragStart={handleDragStart}
+                      onDragOver={handleDragOver}
+                      onDragEnd={handleDragEnd}
+                      onDrop={handleDrop}
+                      isDragging={draggedPageIndex === index}
+                      isDragOver={dragOverIndex === index}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -516,18 +606,30 @@ export function App() {
 
       {/* Loading overlay during file ingestion */}
       {isLoadingFiles && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex flex-col items-center justify-center space-y-4">
-          <div className="w-20 h-20 bg-blue-600 text-white neo-border-3 neo-shadow-lg flex items-center justify-center">
-            <Loader2 className="w-10 h-10 animate-spin stroke-[2.5]" />
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex flex-col items-center justify-center space-y-4 p-4">
+          <div className="w-16 h-16 sm:w-20 sm:h-20 bg-blue-600 text-white neo-border-3 neo-shadow-lg flex items-center justify-center">
+            <Loader2 className="w-8 h-8 sm:w-10 sm:h-10 animate-spin stroke-[2.5]" />
           </div>
-          <div className="text-center space-y-1 bg-white dark:bg-black p-4 neo-border-3 neo-shadow">
-            <h3 className="text-base font-black uppercase text-black dark:text-white">Importing Documents</h3>
+          <div className="text-center space-y-1 bg-white dark:bg-black p-4 neo-border-3 neo-shadow max-w-sm w-full">
+            <h3 className="text-sm sm:text-base font-black uppercase text-black dark:text-white">Importing Documents</h3>
             <p className="text-xs font-bold text-blue-600 dark:text-blue-400">{loadingStatus || 'Processing...'}</p>
           </div>
         </div>
       )}
 
-      {/* Page Editor Modal */}
+      {/* Move To Position Modal (Solves 100-page scrolling issue!) */}
+      {movingPageIndex !== null && movingPageIndex >= 0 && movingPageIndex < pages.length && (
+        <MoveToModal
+          page={pages[movingPageIndex]}
+          fromIndex={movingPageIndex}
+          totalPages={pages.length}
+          isOpen={true}
+          onClose={() => setMovingPageIndex(null)}
+          onMove={handleMovePageToIndex}
+        />
+      )}
+
+      {/* Page Editor & Crop Modal */}
       {editingPage && (
         <PageEditorModal
           page={editingPage}
@@ -540,9 +642,9 @@ export function App() {
       )}
 
       {/* Footer */}
-      <footer className="border-t-3 border-black dark:border-white py-6 px-4 text-center bg-white dark:bg-black">
+      <footer className="border-t-3 border-black dark:border-white py-5 sm:py-6 px-4 text-center bg-white dark:bg-black">
         <p className="text-xs font-black uppercase tracking-wider text-black dark:text-white">
-          PDFWonder • By Samsco Communications • All operations run 100% inside your browser
+          PDFWonder • By Samsco Communications • 100% private in-browser document processing
         </p>
       </footer>
     </div>

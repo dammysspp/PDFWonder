@@ -105,7 +105,8 @@ function calculateFittedBox(
 ) {
   const maxW = targetWidth * (1 - paddingPercent * 2);
   const maxH = targetHeight * (1 - paddingPercent * 2);
-  const scale = Math.min(maxW / srcWidth, maxH / srcHeight, 1.0); // Don't upscale tiny icons beyond 1.0 unless needed
+  // Scale up small images proportionally so they fit standard A4 margins cleanly instead of remaining tiny
+  const scale = Math.min(maxW / srcWidth, maxH / srcHeight);
 
   const fittedWidth = srcWidth * scale;
   const fittedHeight = srcHeight * scale;

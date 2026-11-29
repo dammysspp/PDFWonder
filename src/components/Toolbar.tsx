@@ -31,6 +31,7 @@ interface ToolbarProps {
   onClearAll: () => void;
   onReverseOrder: () => void;
   onExport: () => void;
+  onOpenPdfToWord: () => void;
 }
 
 export const Toolbar: React.FC<ToolbarProps> = ({
@@ -50,6 +51,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onClearAll,
   onReverseOrder,
   onExport,
+  onOpenPdfToWord,
 }) => {
   return (
     <div className="sticky top-0 z-30 bg-white dark:bg-black border-b-3 border-black dark:border-white px-3 sm:px-6 py-2.5 sm:py-3 transition-colors shadow-sm">
@@ -210,6 +212,20 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             </button>
           </div>
 
+          {/* PDF to Word Button */}
+          <button
+            onClick={onOpenPdfToWord}
+            disabled={isExporting || totalPages === 0}
+            className="px-3 sm:px-4 py-2 neo-border-3 neo-btn bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 font-black text-xs uppercase tracking-wider disabled:opacity-50 disabled:pointer-events-none flex items-center gap-1.5 shadow-sm"
+            title="Convert and export current pages to Microsoft Word (.docx) with optional OCR"
+            aria-label="Convert PDF to Word document"
+          >
+            <Download className="w-4 h-4 stroke-[2.5]" />
+            <span className="hidden xs:inline">To Word</span>
+            <span className="xs:hidden">Word</span>
+          </button>
+
+          {/* Export PDF Button */}
           <button
             onClick={onExport}
             disabled={isExporting || totalPages === 0}

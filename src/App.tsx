@@ -23,6 +23,7 @@ import { PageListItem } from './components/PageListItem';
 import { Toolbar } from './components/Toolbar';
 import { PageEditorModal } from './components/PageEditorModal';
 import { MoveToModal } from './components/MoveToModal';
+import { PdfToWordModal } from './components/PdfToWordModal';
 
 export function App() {
   const [pages, setPages] = useState<PDFPageItem[]>([]);
@@ -31,6 +32,7 @@ export function App() {
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
   const [loadingStatus, setLoadingStatus] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const [isPdfToWordOpen, setIsPdfToWordOpen] = useState(false);
 
   // Default mode is LIGHT mode
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -478,24 +480,34 @@ export function App() {
             <FileDropzone onFilesAdded={handleFilesAdded} isLoading={isLoadingFiles} />
 
             {/* Feature Highlights Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6 mt-12 sm:mt-16 w-full">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 mt-12 sm:mt-16 w-full">
               <div className="p-5 sm:p-6 bg-white dark:bg-black neo-border-3 neo-shadow flex flex-col gap-2.5">
                 <div className="w-10 h-10 neo-border bg-blue-600 text-white flex items-center justify-center font-bold">
                   <Layers className="w-5 h-5 stroke-[2.5]" />
                 </div>
                 <h3 className="font-black text-black dark:text-white text-base uppercase">Merge PDFs & Images</h3>
                 <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 leading-relaxed">
-                  Mix multiple PDF documents with JPG, PNG, and WebP images. Each sheet is isolated into its own moveable card or row.
+                  Mix multiple PDF documents with JPG, PNG, and WebP images into one unified document.
                 </p>
               </div>
 
               <div className="p-5 sm:p-6 bg-white dark:bg-black neo-border-3 neo-shadow flex flex-col gap-2.5">
                 <div className="w-10 h-10 neo-border bg-white dark:bg-slate-900 text-blue-600 flex items-center justify-center font-bold">
+                  <FileText className="w-5 h-5 stroke-[2.5]" />
+                </div>
+                <h3 className="font-black text-black dark:text-white text-base uppercase">PDF to Word (.docx)</h3>
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 leading-relaxed">
+                  Export to editable Word with options for <strong>OCR</strong> (scanned text) or <strong>Direct Extraction</strong>.
+                </p>
+              </div>
+
+              <div className="p-5 sm:p-6 bg-white dark:bg-black neo-border-3 neo-shadow flex flex-col gap-2.5">
+                <div className="w-10 h-10 neo-border bg-blue-100 dark:bg-blue-950 text-blue-600 flex items-center justify-center font-bold">
                   <Zap className="w-5 h-5 stroke-[2.5]" />
                 </div>
-                <h3 className="font-black text-black dark:text-white text-base uppercase">Grid & List Reordering</h3>
+                <h3 className="font-black text-black dark:text-white text-base uppercase">Grid & List Views</h3>
                 <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 leading-relaxed">
-                  Switch between Grid Cards and Compact List view. Use one-click <strong>"Move To"</strong> to jump page 96 to page 22 instantly!
+                  Switch views and use 1-click <strong>"Move To"</strong> to jump page 96 to page 22 without 100-page scrolling.
                 </p>
               </div>
 
@@ -505,7 +517,7 @@ export function App() {
                 </div>
                 <h3 className="font-black text-black dark:text-white text-base uppercase">Crop, Draw & Annotate</h3>
                 <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 leading-relaxed">
-                  Crop image sections, highlight key text, sketch freehand notes, or stamp text blocks directly onto any page.
+                  Crop image sections, highlight key text, sketch freehand notes, or stamp text blocks directly.
                 </p>
               </div>
             </div>
@@ -530,6 +542,7 @@ export function App() {
               onClearAll={handleClearAll}
               onReverseOrder={handleReverseOrder}
               onExport={handleExport}
+              onOpenPdfToWord={() => setIsPdfToWordOpen(true)}
             />
 
             {/* Instruction Banner with Quick Tips */}
@@ -638,6 +651,26 @@ export function App() {
           isOpen={true}
           onClose={() => setEditingPage(null)}
           onSave={handleSavePageEdits}
+        />
+      )}
+
+      {/* PDF to Word (.docx) Modal with OCR */}
+      {isPdfToWordOpen && (
+        <PdfToWordModal
+          pages={pages}
+          filesMap={filesMap}
+          isOpen={true}
+          onClose={() => setIsPdfToWordOpen(false)}
+          onSuccess={() => {
+            try {
+              confetti({
+                particleCount: 80,
+                spread: 70,
+                origin: { y: 0.6 },
+                colors: ['#2563eb', '#0284c7', '#000000', '#ffffff'],
+              });
+            } catch {}
+          }}
         />
       )}
 

@@ -1,15 +1,26 @@
-# MakeMePDF Pro Studio 📑✨
+# PDFWonder (By Samsco Communications) 📑✨
 
-A high-performance, private, client-side PDF studio built with React, TypeScript, Tailwind CSS, pdf-lib, and PDF.js.
+A high-performance, private, client-side PDF studio built with React, TypeScript, Tailwind CSS, pdf-lib, PDF.js, docx, and Tesseract.js.
 
-Merge multiple PDFs, mix with images (PNG, JPG, WebP), crop, rotate, annotate, draw, and auto-scale your document pages—100% inside your browser. No files are ever sent to an external server.
+Merge multiple PDFs, mix with images (PNG, JPG, WebP), crop, rotate, annotate, draw, and convert directly to Microsoft Word (.docx)—100% inside your browser. No files are ever sent to an external server.
 
 ---
 
-## 🚀 Features
+## 🚀 Key Features
 
+- **PDF to Word (.docx) Conversion with OCR:**
+  - Converts PDF documents and images directly to editable Microsoft Word files (.docx).
+  - **OCR Mode (Optical Character Recognition):** Reads scanned documents, receipts, and photos directly in-browser using Tesseract.js.
+  - **Standard Extraction Mode (No OCR):** Fast vector-text extraction preserving typography, headings, font sizes, and bold/italic styles.
+  - Option to embed high-fidelity layout snapshot references.
 - **Multi-File PDF & Image Merging:** Combine multiple PDF documents with JPG, PNG, or WebP images into one unified document.
-- **Auto-Scale & Margin Alignment:** Automatically center and normalize arbitrary image resolutions and different PDF sheets onto standard A4 canvases or match your document's first page.
+- **Grid Mode vs. Compact List Mode:**
+  - Visual card grid for visual editing.
+  - Compact row list for managing 50-100+ page documents with ease.
+- **1-Click "Move To..." Position Jump:**
+  - Instantly move page 96 to page 22 without scrolling through 100 pages!
+  - Includes shortcuts to jump to Top (Page 1), Middle, or End.
+- **Auto-Scale & Margin Alignment:** Automatically center and normalize arbitrary image resolutions onto standard A4 canvases or match your document's first page.
 - **Interactive Crop Tool:** Select and crop regions directly inside the page editor.
 - **Page Annotation & Drawing Studio:**
   - Freehand sketch/pencil with custom colors and line width
@@ -19,8 +30,9 @@ Merge multiple PDFs, mix with images (PNG, JPG, WebP), crop, rotate, annotate, d
   - Undo and clear controls
 - **Individual & Bulk Rotation:** Rotate pages 90° clockwise or counter-clockwise individually or in bulk.
 - **Drag-and-Drop Reordering:** Move pages seamlessly into any desired order with live drag-and-drop feedback.
-- **Light & Dark Mode:** Auto-detects system preferences and includes an instant manual toggle switch.
-- **100% Private & Serverless:** All computations happen locally on the user's device.
+- **Neobrutalist Styling (Blue, White, Black):** Clean, punchy aesthetic with high-contrast tactile elements.
+- **Light & Dark Mode:** Auto-detects system preferences with manual toggle switch and persistent settings.
+- **100% Private & Serverless:** Zero server uploads, zero bandwidth costs, and zero data leakage.
 
 ---
 
@@ -34,7 +46,7 @@ Merge multiple PDFs, mix with images (PNG, JPG, WebP), crop, rotate, annotate, d
 ### Installation
 
 ```bash
-git clone https://github.com/<your-username>/PDFWonder.git
+git clone https://github.com/dammysspp/PDFWonder.git
 cd PDFWonder
 npm install
 ```
@@ -52,22 +64,3 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 ```bash
 npm run build
 ```
-
----
-
-## 🌐 Deploy to GitHub Pages (Automated)
-
-This repository includes a ready-to-use GitHub Actions workflow in [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml):
-
-1. Push your repository to GitHub:
-   ```bash
-   git init
-   git add .
-   git commit -m "Initial commit of MakeMePDF Pro Studio"
-   git branch -M main
-   git remote add origin https://github.com/<your-username>/<repo-name>.git
-   git push -u origin main
-   ```
-2. In your GitHub repository, navigate to **Settings** → **Pages**.
-3. Under **Build and deployment** > **Source**, select **GitHub Actions**.
-4. Every push to `main` will automatically build and publish your web app live!
